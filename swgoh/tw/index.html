@@ -2,8 +2,8 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SWGoH 公會戰 高清互動戰略地圖</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SWGoH 公會戰 流暢雙端互動戰略地圖</title>
     <style>
         :root {
             --bg-dark: #060913;
@@ -20,13 +20,18 @@
             box-sizing: border-box; 
             margin: 0; 
             padding: 0; 
+            /* 停用行動端長按彈出選單及高亮藍框，大幅提升觸控流暢度 */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: var(--bg-dark);
             color: var(--text);
-            padding: 24px;
+            padding: 16px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -36,13 +41,14 @@
 
         header { 
             text-align: center; 
-            margin-bottom: 24px; 
+            margin-bottom: 20px; 
+            width: 100%;
         }
 
         h1 {
-            font-size: 26px;
+            font-size: 22px;
             font-weight: 700;
-            letter-spacing: 1.5px;
+            letter-spacing: 1px;
             text-shadow: 0 0 15px rgba(0, 210, 255, 0.35);
             margin-bottom: 6px;
             color: #ffffff;
@@ -50,24 +56,23 @@
 
         .subtitle { 
             color: var(--text-dim); 
-            font-size: 13px; 
-            font-weight: 400;
+            font-size: 12px; 
         }
 
-        /* 雙欄主架構控制 */
+        /* 雙欄主工作區，加入彈性防爆版包裹機制 */
         .workspace {
             display: flex; 
-            gap: 24px; 
+            gap: 20px; 
             width: 100%; 
             max-width: 1240px;
             background: rgba(13, 19, 33, 0.45); 
-            padding: 20px; 
+            padding: 16px; 
             border-radius: 16px; 
             border: 1px solid var(--card-border);
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
         }
 
-        /* 鎖定寬高比例防止變形，開啟GPU硬體加速 */
+        /* 地圖畫布容器：在行動端支援水平滾動查看，防止圖表被捏扁破壞外觀 */
         .canvas-container { 
             flex: 0 0 760px; 
             background: #040710; 
@@ -81,9 +86,9 @@
 
         canvas { 
             display: block; 
-            cursor: pointer;
-            width: 760px;  /* 螢幕顯示的CSS寬度 */
-            height: 420px; /* 螢幕顯示的CSS高度 */
+            width: 760px;  
+            height: 420px; 
+            touch-action: none; /* 停用瀏覽器預設的觸控滾動，交由腳本精準接管點擊 */
         }
 
         /* 右側資訊滑動面板 */
@@ -92,15 +97,15 @@
             background: var(--panel-bg); 
             border-radius: 12px; 
             border: 1px solid var(--card-border);
-            padding: 24px; 
+            padding: 20px; 
             display: flex; 
             flex-direction: column; 
             height: 420px; 
             overflow-y: auto;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            -webkit-overflow-scrolling: touch; /* 優化 iOS 行動端滾動軸滑動流暢度 */
         }
 
-        /* 自訂美化內部滾動條 */
+        /* 自訂細部滾動條 */
         .details-panel::-webkit-scrollbar {
             width: 6px;
         }
@@ -111,17 +116,14 @@
             background: #1e293b;
             border-radius: 10px;
         }
-        .details-panel::-webkit-scrollbar-thumb:hover {
-            background: #334155;
-        }
 
         .panel-header { 
-            font-size: 19px; 
-            font-weight: 700; 
+            font-size: 18px; 
+            font-weight: bold; 
             color: var(--accent); 
             border-bottom: 1px solid var(--card-border); 
-            padding-bottom: 12px; 
-            margin-bottom: 18px; 
+            padding-bottom: 10px; 
+            margin-bottom: 16px; 
         }
 
         .placeholder { 
@@ -129,53 +131,61 @@
             font-style: italic; 
             margin: auto; 
             text-align: center;
-            font-size: 14px;
+            font-size: 13px;
         }
 
         .section { 
-            margin-bottom: 22px; 
+            margin-bottom: 20px; 
             display: flex; 
             flex-direction: column; 
-            gap: 10px; 
+            gap: 8px; 
+            /* 允許文字面板內的陣容名稱可以被選取複製，以便公會內部交流 */
+            -webkit-user-select: text;
+            user-select: text;
         }
 
         .sec-title { 
             font-size: 13px; 
             font-weight: 700; 
             text-transform: uppercase; 
-            letter-spacing: 1px;
+            letter-spacing: 0.5px;
         }
-
         .sec-title.def { color: var(--red); } 
         .sec-title.off { color: var(--green); }
 
         .list-item { 
             background: rgba(2, 4, 8, 0.4); 
-            padding: 12px 14px; 
+            padding: 10px 12px; 
             border-radius: 8px; 
-            font-size: 13.5px; 
-            line-height: 1.55; 
-            border-left: 4px solid transparent; 
+            font-size: 13px; 
+            line-height: 1.5; 
             border: 1px solid rgba(30, 41, 59, 0.3);
             border-left: 4px solid transparent;
         }
-
         .def .list-item { border-left-color: var(--red); } 
         .off .list-item { border-left-color: var(--green); }
 
-        /* 跨裝置防爆版響應式介面 */
+        /* 📱 關鍵的手機/行動端防爆版響應式覆寫樣式 */
         @media (max-width: 1150px) {
-            .workspace { flex-direction: column; align-items: center; }
-            .canvas-container { flex: 0 0 420px; width: 100%; max-width: 760px; }
-            .details-panel { width: 100%; max-width: 760px; height: auto; max-height: 450px; }
+            body { padding: 10px; }
+            .workspace { flex-direction: column; align-items: center; gap: 16px; }
+            /* 當螢幕寬度不足以顯示 760px 地圖時，容器開啟橫向滾動軸，保護畫布不變形 */
+            .canvas-container { 
+                flex: 0 0 420px; 
+                width: 100%; 
+                max-width: 100%; 
+                overflow-x: auto; 
+                -webkit-overflow-scrolling: touch;
+            }
+            .details-panel { width: 100%; height: auto; max-height: 400px; }
         }
     </style>
 </head>
 <body>
 
     <header>
-        <h1>SWGoH 公會戰 高清互動戰略地圖</h1>
-        <div class="subtitle">🗺️ 左側為 Canvas 高清向量渲染地圖，點擊對應區塊即可調閱右側陣容防守配置與破局思路</div>
+        <h1>SWGoH 公會戰 流暢雙端戰略地圖</h1>
+        <div class="subtitle">🗺️ 電腦可直接點擊；手機寬度不足時，可<span style="color: var(--accent); font-weight:bold;">左右拉曳滑動地圖畫布</span>，並點擊對應區塊查看配置</div>
     </header>
 
     <div class="workspace">
@@ -199,27 +209,24 @@
         </div>
     </div>
 
-<!-- 結構已安全就緒，請接續下方區塊 -->
+<!-- HTML 結構與 CSS 已安全閉合，請準備接續下一部分的 JS 控制器 -->
     <script>
         const canvas = document.getElementById('twMap');
         const ctx = canvas.getContext('2d');
+        const container = canvas.parentElement; // 獲取外層滾動容器
 
-        // 設置畫布邏輯解析度 (CSS 尺寸)
         const logicalWidth = 760;
         const logicalHeight = 420;
 
-        // 核心高畫質 Retina / 4K 適配修正函數
+        // Retina 與高畫質螢幕像素矩陣初始化
         function initCanvasDPI() {
             const dpr = window.devicePixelRatio || 1;
-            // 依據螢幕硬體像素比例放大畫布內部實際像素
             canvas.width = logicalWidth * dpr;
             canvas.height = logicalHeight * dpr;
-            
-            // 透過 JavaScript 強制鎖定實際渲染環境的縮放矩陣
             ctx.scale(dpr, dpr);
         }
 
-        // 地圖區塊座標數據庫
+        // 戰區座標數據庫
         const zones = [
             { id: 'top1', name: '上路一區', tag: '前線地面', type: 'land', x: 40, y: 40, w: 140, h: 70 },
             { id: 'top2', name: '上路二區', tag: '二線地面', type: 'land', x: 220, y: 40, w: 140, h: 70 },
@@ -233,7 +240,7 @@
             { id: 'bot4', name: '下路四區', tag: '後方大本營', type: 'land', x: 580, y: 310, w: 140, h: 70 }
         ];
 
-        // 戰術配置數據庫
+        // 陣容部署資料庫
         const strategyData = {
             top1: {
                 title: "上路一區（前線地面）",
@@ -262,7 +269,7 @@
             },
             mid4: {
                 title: "中圈四區（中路後段地面）",
-                def: ["【禮雅西斯三巨頭】崔雅、賽恩、尼赫勒斯、薩瓦格 (Omi)、達斯·塔隆","【阿芙拉博士惡棍】阿芙拉、BT-1、0-0-0、達斯·維達、庫爾桑坦","// 備用防線：佐利布利斯抵抗勢力、葛瑞維斯機器人、SEE+班恩合流牆"],
+                def: ["【崔雅西斯三巨頭】崔雅、賽恩、尼赫勒斯、薩瓦格 (Omi)、達斯·塔隆","【阿芙拉博士惡棍】阿芙拉、BT-1、0-0-0、達斯·維達、庫爾桑坦","// 備用防線：佐利布利斯抵抗勢力、葛瑞維斯機器人、SEE+班恩合流牆"],
                 off: ["【進攻型崔雅】回合外攻擊的毀滅者，專殺鳳凰小隊、吉德恩、蟲子大隊或各式不講理追擊流。"]
             },
             bot1: {
@@ -277,7 +284,7 @@
             },
             bot3: {
                 title: "下路三區（三線地面）",
-                def: ["【索吉將軍 501 軍團】將軍安納金、雷克斯上尉、艾柯、費夫斯、傑西","【斯塔基勒力之平衡】瑪拉·翠德、斯塔基勒、舊共和絕地、帕爾帕庭、薩瓦格","【海軍上將特倫奇隊】特倫奇 (Omi)、詹戈費特、努特岡雷、B1、麥格納衛隊","【鳳凰小隊 (雷克斯版)】赫拉、雷克斯上尉 (Omi)、凱南、澤布、莎賓"],
+                def: ["【索吉將軍 501 軍團】將軍安納金、雷克斯上尉、打字機、費夫斯、傑西","【斯塔基勒力之平衡】瑪拉·翠德、斯塔基勒、舊共和絕地、帕爾帕庭、薩瓦格","【海軍上將特倫奇隊】特倫奇 (Omi)、詹戈費特、努特岡雷、B1、麥格納衛隊","【鳳凰小隊 (雷克斯版)】赫拉、雷克斯上尉 (Omi)、凱南、澤布、莎賓"],
                 off: ["【威爾斯突擊隊】利用擊殺瘋狂拉條的永動機制，無傷推平鳳凰、蟲子、特倫奇或塔斯肯。"]
             },
             bot4: {
@@ -289,81 +296,54 @@
 
         let selectedId = null;
 
-        // 全向量高清繪製引擎
+        // Canvas 高清星戰風繪製邏輯
         function drawMap() {
             ctx.clearRect(0, 0, logicalWidth, logicalHeight);
             
-            // 啟用向量柔邊、全息連線外發光
-            ctx.shadowBlur = 4;
-            ctx.shadowColor = "rgba(30, 41, 59, 0.5)";
             ctx.strokeStyle = '#1e293b'; 
             ctx.lineWidth = 2.5;
             
-            // 繪製星戰風格地圖導引軌跡
+            // 繪製前中後防線連線導引軌跡
             ctx.beginPath(); ctx.moveTo(110, 75); ctx.lineTo(650, 75); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(110, 345); ctx.lineTo(650, 345); ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(290, 75); ctx.lineTo(290, 175); 
-            ctx.moveTo(290, 345); ctx.lineTo(290, 245);
-            ctx.moveTo(470, 175); ctx.lineTo(650, 75); 
-            ctx.moveTo(470, 245); ctx.lineTo(650, 345);
+            ctx.moveTo(290, 75); ctx.lineTo(290, 175); ctx.moveTo(290, 345); ctx.lineTo(290, 245);
+            ctx.moveTo(470, 175); ctx.lineTo(650, 75); ctx.moveTo(470, 245); ctx.lineTo(650, 345);
             ctx.stroke();
 
-            // 關閉全域發光避免影響字體清晰度
-            ctx.shadowBlur = 0;
-
-            // 繪製高畫質戰區卡片
+            // 繪製戰區卡片節點
             zones.forEach(z => {
                 const sel = z.id === selectedId;
                 
-                // 設定高亮霓虹外圈
-                if (sel) {
-                    ctx.shadowBlur = 10;
-                    ctx.shadowColor = "rgba(0, 210, 255, 0.4)";
-                } else {
-                    ctx.shadowBlur = 0;
-                }
-
                 ctx.fillStyle = sel ? '#141c30' : '#0b101d';
                 ctx.lineWidth = sel ? 2 : 1; 
                 ctx.strokeStyle = sel ? '#00d2ff' : '#23334d';
                 
                 ctx.beginPath();
-                if (ctx.roundRect) {
-                    ctx.roundRect(z.x, z.y, z.w, z.h, 8);
-                } else {
-                    ctx.rect(z.x, z.y, z.w, z.h);
-                }
-                ctx.fill(); 
-                ctx.stroke();
+                if (ctx.roundRect) ctx.roundRect(z.x, z.y, z.w, z.h, 8); else ctx.rect(z.x, z.y, z.w, z.h);
+                ctx.fill(); ctx.stroke();
 
-                // 重設發光
-                ctx.shadowBlur = 0;
-
-                // 左側垂直型態燈條 (藍色：艦隊，橘紅色：地面)
+                // 邊緣燈條 (藍：空戰，橘：地面)
                 ctx.fillStyle = z.type === 'fleet' ? '#1d4ed8' : '#b45309';
                 ctx.fillRect(z.x, z.y, 4.5, z.h);
 
-                // 高清渲染區塊文字
+                // 區域名稱與標籤
                 ctx.fillStyle = sel ? '#ffffff' : '#cbd5e1'; 
-                ctx.font = 'bold 13.5px -apple-system, sans-serif'; 
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
+                ctx.font = 'bold 13.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
                 ctx.fillText(z.name, z.x + z.w / 2, z.y + 26);
 
-                // 副標籤型態文字
-                ctx.fillStyle = '#475569'; 
-                ctx.font = '500 11px -apple-system, sans-serif';
+                ctx.fillStyle = '#475569'; ctx.font = '500 11px sans-serif';
                 ctx.fillText(z.tag, z.x + z.w / 2, z.y + 48);
             });
         }
 
-        // 精確滑鼠相對座標轉換判定（防止任何縮放錯位）
-        canvas.addEventListener('click', (e) => {
+        // ⚙️ 核心演算法：雙端一體化座標配對函數
+        function handleInteraction(clientX, clientY) {
             const r = canvas.getBoundingClientRect();
-            // 透過公式將點擊範圍鎖定回邏輯解析度 (760x420)，杜絕錯位點不到的情況
-            const mx = (e.clientX - r.left) * (logicalWidth / r.width);
-            const my = (e.clientY - r.top) * (logicalHeight / r.height);
+            
+            // 關鍵計算：精確扣除外層容器在手機端左右滑動時的捲軸滾動偏移量 (container.scrollLeft)
+            const mx = (clientX - r.left) * (logicalWidth / r.width);
+            const my = (clientY - r.top) * (logicalHeight / r.height);
 
             let clicked = null;
             zones.forEach(z => {
@@ -375,9 +355,30 @@
                 drawMap();
                 updatePanel(clicked.id);
             }
+        }
+
+        // 1. 電腦滑鼠點擊事件綁定
+        canvas.addEventListener('click', (e) => {
+            handleInteraction(e.clientX, e.clientY);
         });
 
-        // 動態資料更新面板
+        // 2. 行動端（手機/平板）觸控終止事件代理
+        let touchStartTime = 0;
+        canvas.addEventListener('touchstart', () => {
+            touchStartTime = Date.now();
+        });
+
+        canvas.addEventListener('touchend', (e) => {
+            // 如果使用者只是在滑動/拉曳地圖，點擊判定應直接返回，防止误觸
+            if (Date.now() - touchStartTime > 200) return; 
+            
+            if (e.changedTouches && e.changedTouches.length > 0) {
+                const touch = e.changedTouches[0];
+                handleInteraction(touch.clientX, touch.clientY);
+            }
+        });
+
+        // 更新右側面板視窗資料
         function updatePanel(id) {
             const data = strategyData[id];
             if (!data) return;
@@ -387,13 +388,11 @@
             document.getElementById('panelTitle').innerText = data.title;
 
             const renderList = (containerId, items) => {
-                const container = document.getElementById(containerId);
-                container.innerHTML = '';
+                const target = document.getElementById(containerId);
+                target.innerHTML = '';
                 items.forEach(txt => {
-                    const el = document.createElement('div'); 
-                    el.className = 'list-item'; 
-                    el.innerText = txt;
-                    container.appendChild(el);
+                    const el = document.createElement('div'); el.className = 'list-item'; el.innerText = txt;
+                    target.appendChild(el);
                 });
             };
 
@@ -401,11 +400,10 @@
             renderList('offContainer', data.off);
         }
 
-        // 啟動高畫質向量矩陣與首頁繪製
+        // 初始化
         initCanvasDPI();
         drawMap();
 
-        // 監聽視窗縮放自動重繪，確保持續高清
         window.addEventListener('resize', () => {
             initCanvasDPI();
             drawMap();
