@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SWGoH 公會戰 流暢雙端互動戰略地圖</title>
+    <title>SWGoH 公會戰 高清流暢戰略地圖</title>
     <style>
         :root {
             --bg-dark: #060913;
@@ -20,7 +20,6 @@
             box-sizing: border-box; 
             margin: 0; 
             padding: 0; 
-            /* 停用行動端長按彈出選單及高亮藍框，大幅提升觸控流暢度 */
             -webkit-touch-callout: none;
             -webkit-user-select: none;
             user-select: none;
@@ -59,7 +58,6 @@
             font-size: 12px; 
         }
 
-        /* 雙欄主工作區，加入彈性防爆版包裹機制 */
         .workspace {
             display: flex; 
             gap: 20px; 
@@ -72,7 +70,6 @@
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
         }
 
-        /* 地圖畫布容器：在行動端支援水平滾動查看，防止圖表被捏扁破壞外觀 */
         .canvas-container { 
             flex: 0 0 760px; 
             background: #040710; 
@@ -88,10 +85,9 @@
             display: block; 
             width: 760px;  
             height: 420px; 
-            touch-action: none; /* 停用瀏覽器預設的觸控滾動，交由腳本精準接管點擊 */
+            touch-action: pan-x; 
         }
 
-        /* 右側資訊滑動面板 */
         .details-panel {
             flex: 1; 
             background: var(--panel-bg); 
@@ -102,10 +98,9 @@
             flex-direction: column; 
             height: 420px; 
             overflow-y: auto;
-            -webkit-overflow-scrolling: touch; /* 優化 iOS 行動端滾動軸滑動流暢度 */
+            -webkit-overflow-scrolling: touch;
         }
 
-        /* 自訂細部滾動條 */
         .details-panel::-webkit-scrollbar {
             width: 6px;
         }
@@ -139,7 +134,6 @@
             display: flex; 
             flex-direction: column; 
             gap: 8px; 
-            /* 允許文字面板內的陣容名稱可以被選取複製，以便公會內部交流 */
             -webkit-user-select: text;
             user-select: text;
         }
@@ -165,11 +159,9 @@
         .def .list-item { border-left-color: var(--red); } 
         .off .list-item { border-left-color: var(--green); }
 
-        /* 📱 關鍵的手機/行動端防爆版響應式覆寫樣式 */
         @media (max-width: 1150px) {
             body { padding: 10px; }
             .workspace { flex-direction: column; align-items: center; gap: 16px; }
-            /* 當螢幕寬度不足以顯示 760px 地圖時，容器開啟橫向滾動軸，保護畫布不變形 */
             .canvas-container { 
                 flex: 0 0 420px; 
                 width: 100%; 
@@ -185,7 +177,7 @@
 
     <header>
         <h1>SWGoH 公會戰 流暢雙端戰略地圖</h1>
-        <div class="subtitle">🗺️ 電腦可直接點擊；手機寬度不足時，可<span style="color: var(--accent); font-weight:bold;">左右拉曳滑動地圖畫布</span>，並點擊對應區塊查看配置</div>
+        <div class="subtitle">🗺️ 手機螢幕寬度不足時，可直接左右拖曳地圖，點擊防區方塊切換查看隊伍資訊</div>
     </header>
 
     <div class="workspace">
@@ -208,17 +200,15 @@
             </div>
         </div>
     </div>
-
-<!-- HTML 結構與 CSS 已安全閉合，請準備接續下一部分的 JS 控制器 -->
     <script>
         const canvas = document.getElementById('twMap');
         const ctx = canvas.getContext('2d');
-        const container = canvas.parentElement; // 獲取外層滾動容器
+        const container = canvas.parentElement;
 
         const logicalWidth = 760;
         const logicalHeight = 420;
 
-        // Retina 與高畫質螢幕像素矩陣初始化
+        // 1. 高清縮放控制矩陣（Retina 螢幕適配）
         function initCanvasDPI() {
             const dpr = window.devicePixelRatio || 1;
             canvas.width = logicalWidth * dpr;
@@ -226,7 +216,7 @@
             ctx.scale(dpr, dpr);
         }
 
-        // 戰區座標數據庫
+        // 地圖節點座標配置
         const zones = [
             { id: 'top1', name: '上路一區', tag: '前線地面', type: 'land', x: 40, y: 40, w: 140, h: 70 },
             { id: 'top2', name: '上路二區', tag: '二線地面', type: 'land', x: 220, y: 40, w: 140, h: 70 },
@@ -240,7 +230,122 @@
             { id: 'bot4', name: '下路四區', tag: '後方大本營', type: 'land', x: 580, y: 310, w: 140, h: 70 }
         ];
 
-        // 陣容部署資料庫
+        let selectedId = null;
+
+        // 2. 地圖線條與節點向量渲染引擎
+        function drawMap() {
+            ctx.clearRect(0, 0, logicalWidth, logicalHeight);
+            ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2.5;
+            
+            // 繪製背景全息連線
+            ctx.beginPath(); ctx.moveTo(110, 75); ctx.lineTo(650, 75); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(110, 345); ctx.lineTo(650, 345); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(290, 75); ctx.lineTo(290, 175); ctx.moveTo(290, 345); ctx.lineTo(290, 245);
+            ctx.moveTo(470, 175); ctx.lineTo(650, 75); ctx.moveTo(470, 245); ctx.lineTo(650, 345);
+            ctx.stroke();
+
+            // 繪製戰區卡片
+            zones.forEach(z => {
+                const sel = z.id === selectedId;
+                ctx.fillStyle = sel ? '#141c30' : '#0b101d';
+                ctx.lineWidth = sel ? 2 : 1; ctx.strokeStyle = sel ? '#00d2ff' : '#23334d';
+                
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(z.x, z.y, z.w, z.h, 8); else ctx.rect(z.x, z.y, z.w, z.h);
+                ctx.fill(); ctx.stroke();
+
+                // 邊緣指示燈條（藍色為空戰，橘紅色為地面部隊）
+                ctx.fillStyle = z.type === 'fleet' ? '#1d4ed8' : '#b45309';
+                ctx.fillRect(z.x, z.y, 4.5, z.h);
+
+                // 文字標題渲染
+                ctx.fillStyle = sel ? '#ffffff' : '#cbd5e1'; 
+                ctx.font = 'bold 13.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(z.name, z.x + z.w / 2, z.y + 26);
+
+                ctx.fillStyle = '#475569'; ctx.font = '500 11px sans-serif';
+                ctx.fillText(z.tag, z.x + z.w / 2, z.y + 48);
+            });
+        }
+
+        // 3. 雙端座標解析器
+        function handleInteraction(clientX, clientY) {
+            const r = canvas.getBoundingClientRect();
+            const mx = (clientX - r.left) * (logicalWidth / r.width);
+            const my = (clientY - r.top) * (logicalHeight / r.height);
+
+            let clicked = null;
+            zones.forEach(z => {
+                if (mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h) clicked = z;
+            });
+
+            if (clicked) {
+                selectedId = clicked.id;
+                drawMap();
+                updatePanel(clicked.id);
+            }
+        }
+
+        // 4. 事件代理接管（相容電腦點擊與手機拖曳防誤觸）
+        canvas.addEventListener('click', (e) => {
+            handleInteraction(e.clientX, e.clientY);
+        });
+
+        let startX = 0, startY = 0, isDragging = false;
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+                isDragging = false;
+            }
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1) {
+                const moveX = e.touches[0].clientX - startX;
+                const moveY = e.touches[0].clientY - startY;
+                if (Math.abs(moveX) > 8 || Math.abs(moveY) > 8) isDragging = true;
+            }
+        });
+
+        canvas.addEventListener('touchend', (e) => {
+            if (isDragging) return; // 如果偵測到手指在滑動拖曳，則中斷卡片點擊觸發
+            if (e.changedTouches && e.changedTouches.length > 0) {
+                const touch = e.changedTouches[0];
+                handleInteraction(touch.clientX, touch.clientY);
+            }
+        });
+
+        // 5. 側邊面板文字渲染代理
+        function updatePanel(id) {
+            const data = strategyData[id];
+            if (!data) return;
+
+            document.getElementById('placeholder').style.display = 'none';
+            document.getElementById('panelContent').style.display = 'flex';
+            document.getElementById('panelTitle').innerText = data.title;
+
+            const renderList = (containerId, items) => {
+                const target = document.getElementById(containerId);
+                target.innerHTML = '';
+                items.forEach(txt => {
+                    const el = document.createElement('div'); el.className = 'list-item'; el.innerText = txt;
+                    target.appendChild(el);
+                });
+            };
+
+            renderList('defContainer', data.def);
+            renderList('offContainer', data.off);
+        }
+
+        initCanvasDPI();
+        drawMap();
+
+        window.addEventListener('resize', () => {
+            initCanvasDPI(); drawMap();
+        });
+          // 6. 核心戰術部署資料庫
         const strategyData = {
             top1: {
                 title: "上路一區（前線地面）",
@@ -269,7 +374,7 @@
             },
             mid4: {
                 title: "中圈四區（中路後段地面）",
-                def: ["【崔雅西斯三巨頭】崔雅、賽恩、尼赫勒斯、薩瓦格 (Omi)、達斯·塔隆","【阿芙拉博士惡棍】阿芙拉、BT-1、0-0-0、達斯·維達、庫爾桑坦","// 備用防線：佐利布利斯抵抗勢力、葛瑞維斯機器人、SEE+班恩合流牆"],
+                def: ["【崔雅西斯三巨頭】崔雅、賽恩、尼赫勒斯、薩瓦格 (Omi)、達斯·塔隆","【阿米達拉女王】阿米達拉女王、帕達文歐比王、魁剛大師、艾柯、莎克·蒂","// 備用防線：佐利布利斯抵抗勢力、葛瑞維斯機器人、SEE+班恩合流牆"],
                 off: ["【進攻型崔雅】回合外攻擊的毀滅者，專殺鳳凰小隊、吉德恩、蟲子大隊或各式不講理追擊流。"]
             },
             bot1: {
@@ -284,128 +389,22 @@
             },
             bot3: {
                 title: "下路三區（三線地面）",
-                def: ["【索吉將軍 501 軍團】將軍安納金、雷克斯上尉、打字機、費夫斯、傑西","【斯塔基勒力之平衡】瑪拉·翠德、斯塔基勒、舊共和絕地、帕爾帕庭、薩瓦格","【海軍上將特倫奇隊】特倫奇 (Omi)、詹戈費特、努特岡雷、B1、麥格納衛隊","【鳳凰小隊 (雷克斯版)】赫拉、雷克斯上尉 (Omi)、凱南、澤布、莎賓"],
+                def: ["【索吉將軍 501 軍團】將軍安納金、雷克斯上尉、艾柯、費夫斯、傑西","【斯塔基勒力之平衡】瑪拉·翠德、斯塔基勒、舊共和絕地、帕爾帕庭、薩瓦格","【海軍上將特倫奇隊】特倫奇 (Omi)、詹戈費特、努特岡雷、B1、麥格納衛隊","【鳳凰小隊 (雷克斯版)】赫拉、雷克斯上尉 (Omi)、凱南、澤布、莎賓"],
                 off: ["【威爾斯突擊隊】利用擊殺瘋狂拉條的永動機制，無傷推平鳳凰、蟲子、特倫奇或塔斯肯。"]
             },
             bot4: {
-                title: "下路四區（後方大本營）",
+                title: "下野四區（後方大本營）",
                 def: ["【莫夫·吉德恩督軍隊】莫夫吉德恩、黑暗兵、死亡兵、風暴兵、岸防兵","【艾登·韋爾西奧】艾登 (Omi)、岩石兵、偵察兵、magma兵、海岸兵","【賞金獵人防守】芬克尚斯、曼達洛人、詹戈費特、鮑斯克、奧拉辛","// 殘存防守：壞批次克隆人小隊、星際狂飆走私客等隊伍"],
                 off: ["【雷克斯鳳凰隊】利用群體解控、反擊以及動條優勢，安全清理後方的壞批次或賞金獵人。"]
             }
         };
 
-        let selectedId = null;
-
-        // Canvas 高清星戰風繪製邏輯
-        function drawMap() {
-            ctx.clearRect(0, 0, logicalWidth, logicalHeight);
-            
-            ctx.strokeStyle = '#1e293b'; 
-            ctx.lineWidth = 2.5;
-            
-            // 繪製前中後防線連線導引軌跡
-            ctx.beginPath(); ctx.moveTo(110, 75); ctx.lineTo(650, 75); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(110, 345); ctx.lineTo(650, 345); ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(290, 75); ctx.lineTo(290, 175); ctx.moveTo(290, 345); ctx.lineTo(290, 245);
-            ctx.moveTo(470, 175); ctx.lineTo(650, 75); ctx.moveTo(470, 245); ctx.lineTo(650, 345);
-            ctx.stroke();
-
-            // 繪製戰區卡片節點
-            zones.forEach(z => {
-                const sel = z.id === selectedId;
-                
-                ctx.fillStyle = sel ? '#141c30' : '#0b101d';
-                ctx.lineWidth = sel ? 2 : 1; 
-                ctx.strokeStyle = sel ? '#00d2ff' : '#23334d';
-                
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(z.x, z.y, z.w, z.h, 8); else ctx.rect(z.x, z.y, z.w, z.h);
-                ctx.fill(); ctx.stroke();
-
-                // 邊緣燈條 (藍：空戰，橘：地面)
-                ctx.fillStyle = z.type === 'fleet' ? '#1d4ed8' : '#b45309';
-                ctx.fillRect(z.x, z.y, 4.5, z.h);
-
-                // 區域名稱與標籤
-                ctx.fillStyle = sel ? '#ffffff' : '#cbd5e1'; 
-                ctx.font = 'bold 13.5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-                ctx.fillText(z.name, z.x + z.w / 2, z.y + 26);
-
-                ctx.fillStyle = '#475569'; ctx.font = '500 11px sans-serif';
-                ctx.fillText(z.tag, z.x + z.w / 2, z.y + 48);
-            });
-        }
-
-        // ⚙️ 核心演算法：雙端一體化座標配對函數
-        function handleInteraction(clientX, clientY) {
-            const r = canvas.getBoundingClientRect();
-            
-            // 關鍵計算：精確扣除外層容器在手機端左右滑動時的捲軸滾動偏移量 (container.scrollLeft)
-            const mx = (clientX - r.left) * (logicalWidth / r.width);
-            const my = (clientY - r.top) * (logicalHeight / r.height);
-
-            let clicked = null;
-            zones.forEach(z => {
-                if (mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h) clicked = z;
-            });
-
-            if (clicked) {
-                selectedId = clicked.id;
-                drawMap();
-                updatePanel(clicked.id);
-            }
-        }
-
-        // 1. 電腦滑鼠點擊事件綁定
-        canvas.addEventListener('click', (e) => {
-            handleInteraction(e.clientX, e.clientY);
-        });
-
-        // 2. 行動端（手機/平板）觸控終止事件代理
-        let touchStartTime = 0;
-        canvas.addEventListener('touchstart', () => {
-            touchStartTime = Date.now();
-        });
-
-        canvas.addEventListener('touchend', (e) => {
-            // 如果使用者只是在滑動/拉曳地圖，點擊判定應直接返回，防止误觸
-            if (Date.now() - touchStartTime > 200) return; 
-            
-            if (e.changedTouches && e.changedTouches.length > 0) {
-                const touch = e.changedTouches[0];
-                handleInteraction(touch.clientX, touch.clientY);
-            }
-        });
-
-        // 更新右側面板視窗資料
-        function updatePanel(id) {
-            const data = strategyData[id];
-            if (!data) return;
-
-            document.getElementById('placeholder').style.display = 'none';
-            document.getElementById('panelContent').style.display = 'flex';
-            document.getElementById('panelTitle').innerText = data.title;
-
-            const renderList = (containerId, items) => {
-                const target = document.getElementById(containerId);
-                target.innerHTML = '';
-                items.forEach(txt => {
-                    const el = document.createElement('div'); el.className = 'list-item'; el.innerText = txt;
-                    target.appendChild(el);
-                });
-            };
-
-            renderList('defContainer', data.def);
-            renderList('offContainer', data.off);
-        }
-
-        // 初始化
+        // Execution Initializations
         initCanvasDPI();
         drawMap();
 
         window.addEventListener('resize', () => {
-            initCanvasDPI();
+            initCanvasDPI(); 
             drawMap();
         });
     </script>
