@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>SWGoH 公會戰 高清流暢戰略地圖</title>
+    <title>SWGoH 公會戰 高清雙端流暢戰略地圖</title>
     <style>
         :root {
             --bg-dark: #060913;
@@ -70,6 +70,7 @@
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
         }
 
+        /* Outer rendering shell container */
         .canvas-container { 
             flex: 0 0 760px; 
             background: #040710; 
@@ -176,7 +177,7 @@
 <body>
 
     <header>
-        <h1>SWGoH 公會戰 流暢雙端戰略地圖</h1>
+        <h1>SWGoH 公會戰 流塵雙端戰略地圖</h1>
         <div class="subtitle">🗺️ 手機螢幕寬度不足時，可直接左右拖曳地圖，點擊防區方塊切換查看隊伍資訊</div>
     </header>
 
@@ -310,7 +311,7 @@
         });
 
         canvas.addEventListener('touchend', (e) => {
-            if (isDragging) return; // 如果偵測到手指在滑動拖曳，則中斷卡片點擊觸發
+            if (isDragging) return; // 如果手指在滑動拖曳，則中斷點擊觸發
             if (e.changedTouches && e.changedTouches.length > 0) {
                 const touch = e.changedTouches[0];
                 handleInteraction(touch.clientX, touch.clientY);
@@ -338,14 +339,7 @@
             renderList('defContainer', data.def);
             renderList('offContainer', data.off);
         }
-
-        initCanvasDPI();
-        drawMap();
-
-        window.addEventListener('resize', () => {
-            initCanvasDPI(); drawMap();
-        });
-          // 6. 核心戰術部署資料庫
+        // 6. 核心戰術部署資料庫
         const strategyData = {
             top1: {
                 title: "上路一區（前線地面）",
@@ -393,13 +387,13 @@
                 off: ["【威爾斯突擊隊】利用擊殺瘋狂拉條的永動機制，無傷推平鳳凰、蟲子、特倫奇或塔斯肯。"]
             },
             bot4: {
-                title: "下野四區（後方大本營）",
+                title: "下路四區（後方大本營）",
                 def: ["【莫夫·吉德恩督軍隊】莫夫吉德恩、黑暗兵、死亡兵、風暴兵、岸防兵","【艾登·韋爾西奧】艾登 (Omi)、岩石兵、偵察兵、magma兵、海岸兵","【賞金獵人防守】芬克尚斯、曼達洛人、詹戈費特、鮑斯克、奧拉辛","// 殘存防守：壞批次克隆人小隊、星際狂飆走私客等隊伍"],
                 off: ["【雷克斯鳳凰隊】利用群體解控、反擊以及動條優勢，安全清理後方的壞批次或賞金獵人。"]
             }
         };
 
-        // Execution Initializations
+        // 7. 初始化畫布與監聽縮放機制
         initCanvasDPI();
         drawMap();
 
