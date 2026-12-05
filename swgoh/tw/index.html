@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SWGoH 公會戰 Canvas 戰略互動地圖</title>
+    <style>
+        :root {
+            --bg-dark: #070a13;
+            --panel-bg: #111827;
+            --border-glow: #1e293b;
+            --text-light: #f8fafc;
+            --text-dim: #64748b;
+            --accent-blue: #00d2ff;
+            --def-red: #f43f5e;
+            --off-green: #10b981;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-light);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            margin: 0 0 5px 0;
+            font-size: 24px;
+            letter-spacing: 1px;
+            text-shadow: 0 0 10px rgba(0, 210, 255, 0.4);
+        }
+
+        .subtitle {
+            color: var(--text-dim);
+            font-size: 13px;
+            margin-bottom: 20px;
+        }
+
+        /* 主佈局：左 Canvas 地圖，右 資訊面板 */
+        .workspace {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            max-width: 1200px;
+            background: rgba(15, 23, 42, 0.6);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #1e293b;
+        }
+
+        .canvas-container {
+            position: relative;
+            background: #090d16;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        canvas {
+            display: block;
+            cursor: pointer;
+        }
+
+        /* 右側細節面板 */
+        .details-panel {
+            flex: 1;
+            background: var(--panel-bg);
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            min-width: 380px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        }
+
+        .panel-header {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--accent-blue);
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+
+        .placeholder-text {
+            color: var(--text-dim);
+            font-style: italic;
+            text-align: center;
+            margin: auto;
+        }
+
+        .strategy-section {
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 14px;
+            font-weight: bold;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .section-title.def { color: var(--def-red); }
+        .section-title.off { color: var(--off-green); }
+
+        .list-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .list-item {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 1.45;
+            border-left: 3px solid transparent;
+        }
+        .def .list-item { border-left-color: var(--def-red); }
+        .off .list-item { border-left-color: var(--off-green); }
+
+        .team-name {
+            font-weight: bold;
+            color: #fff;
+        }
+
+        @media (max-width: 1024px) {
+            .workspace { flex-direction: column; }
+            .details-panel { min-width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>SWGoH 公會戰 Canvas 戰略地圖</h1>
+    <div class="subtitle">🗺️ 左側為 Canvas 高性能渲染地圖（上路3、4為艦隊區），請直接點擊區塊切換右側進攻防守部屬</div>
+
+    <div class="workspace">
+        <!-- Canvas 地圖區 -->
+        <div class="canvas-container">
+            <canvas id="twMap" width="760" height="420"></canvas>
+        </div>
+
+        <!-- 右側動態面板 -->
+        <div class="details-panel" id="detailsPanel">
+            <div class="placeholder-text" id="placeholder">◀ 請點擊左側 Canvas 地圖區塊查看戰術配組</div>
+            <div id="panelContent" style="display: none;">
+                <div class="panel-header" id="panelTitle">區域細節</div>
+                
+                <div class="strategy-section def">
+                    <div class="section-title def">🛡️ 主流防守配置（前 5 名）</div>
+                    <div class="list-wrapper" id="defContainer"></div>
+                </div>
+
+                <div class="strategy-section off">
+                    <div class="section-title off">⚔️ 剩餘可用進攻選擇 / 破局思路</div>
+                    <div class="list-wrapper" id="offContainer"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('twMap');
+        const ctx = canvas.getContext('2d');
+
+        // 戰區資料庫
+        const zones = [
+            // 上路地面與艦隊
+            { id: 'top1', name: '上路一區', tag: '前線地面', type: 'land', x: 50, y: 50, w: 140, h: 70 },
+            { id: 'top2', name: '上路二區', tag: '二線地面', type: 'land', x: 220, y: 50, w: 140, h: 70 },
+            { id: 'top3', name: '上路三區', tag: '前線艦隊', type: 'fleet', x: 390, y: 50, w: 140, h: 70 },
+            { id: 'top4', name: '上路四區', tag: '後方艦隊', type: 'fleet', x: 560, y: 50, w: 140, h: 70 },
+            
+            // 中圈交匯區
+            { id: 'mid3', name: '中圈三區', tag: '中路前段', type: 'land', x: 220, y: 175, w: 140, h: 70 },
+            { id: 'mid4', name: '中圈四區', tag: '中路後段', type: 'land', x: 390, y: 175, w: 140, h: 70 },
+
+            // 下路全地面
+            { id: 'bot1', name: '下路一區', tag: '前線地面', type: 'land', x: 50, y: 300, w: 140, h: 70 },
+            { id: 'bot2', name: '下路二區', tag: '二線地面', type: 'land', x: 220, y: 300, w: 140, h: 70 },
+            { id: 'bot3', name: '下路三區', tag: '三線地面', type: 'land', x: 390, y: 300, w: 140, h: 70 },
+            { id: 'bot4', name: '下路四區', tag: '後方大本營', type: 'land', x: 560, y: 300, w: 140, h: 70 }
+        ];
+
+        // 隊伍詳細配置資訊
+        const strategyData = {
+            top1: {
+                title: "上路一區（前線地面）",
+                def: [
+                    "【GL 亞蘇卡·譚諾隊】搭流亡者艾斯納、帕達文莎賓 (Omi)、惠揚、仙杜拉 (Omi)",
+                    "【GL 勳爵維達克隆人隊】搭阿波 (Omi)、CX-2、偽裝克隆兵、斯考奇",
+                    "【大母暗夜姊妹隊】搭摩根、幽靈、佩里迪亞及暗夜死亡兵 (雙 Omi 毒瘤)",
+                    "【GL 萊婭·奧加納隊】搭德羅根隊長、R2-D2、貝茲、蒙·茉斯瑪",
+                    "【阿米達拉女王隊】搭帕達文歐比王、魁剛大師、艾柯、莎克·蒂"
+                ],
+                off: [
+                    "【達斯·班恩雙人組】拉一個西斯炮灰即可無傷跨級撕裂 GL 萊婭或女王隊。",
+                    "【SEE + 沃特·譚博】專門用來在進攻端單挑點殺對方的 GL 勳爵維達（LV）。",
+                    "【芬克尚斯賞金獵人】速出契約，利用曼達洛人瓦解一槍直接帶走 LV。"
+                ]
+            },
+            top2: {
+                title: "上路二區（二線地面）",
+                def: [
+                    "【岡根人盾牆隊】羅斯·塔帕斯、賈賈·賓克斯、岡根護衛、長老、恰托船長",
+                    "【凱勒蘭·貝克絕地隊】搭安納金、魁剛金、曼迪、溫杜 (TW Omi高反擊)",
+                    "【曼達洛人博-卡坦隊】博-卡坦 (Mandalor)、帕茲、盔甲匠、莎賓、精英戰士",
+                    "【GL 雷伊抵抗勢力隊】搭貝恩·索洛、柔伊·布利斯、英雄芬恩、英雄波",
+                    "【GL SLKR第一秩序】最高領袖凱羅忍、忍之將軍、赫斯將軍、風暴兵、行刑官"
+                ],
+                off: [
+                    "【GL SLKR 凱羅忍】留在進攻端是強行砸碎對手岡根人盾牆或雷伊防線的鐵鎚。",
+                    "【斯塔基勒 SK 隊】帕爾帕庭領軍，極度克制敵方的 GL 雷伊和高防禦絕地牆。"
+                ]
+            },
+            top3: {
+                title: "上路三區（前線艦隊）",
+                def: [
+                    "【利維坦號 Leviathan】達斯·雷文旗艦。首發：狂暴號、西斯戰機、B-28轟炸機",
+                    "【執行者號 Executor】賞金獵人旗艦。首發：獵犬之牙、剃刀冠號、奴隸一號",
+                    "【不屈號 Profundity】拉杜斯上將。首發：舷窗號、大反抗 Y 翼、幽靈號",
+                    "【奇美拉號 / 終結者號】帝國特化。首發：維達高級機、攔截機、防衛者號",
+                    "【談判者號 Negotiator】肯諾比旗艦。首發：狂熱者號、陰影號、501轟炸機"
+                ],
+                off: [
+                    "【進攻型不屈號】全隊最核心的爆破手，唯一目標就是抓死對方的利維坦號。",
+                    "【特拉恩奇美拉號】配 TIE 攔截機，搶一速開局直接強殺執行者號的剃刀冠號。"
+                ]
+            },
+            top4: {
+                title: "上路四區（後方艦隊）",
+                def: [
+                    "【執行者號 卡防禦流】首發改配鮮血皇冠號，利用速度差卡死敵方進攻拿分",
+                    "【談判者號 無限無敵】首發普羅孔戰機，高頻率集體驅散與套無敵拖到超時",
+                    "【不屈號 盲目反彈】首發大反抗軍飛船，高進度條下載與全面致盲",
+                    "【惡意號 機器人爆兵】葛瑞維斯旗艦。首發：禿鷹機器人、鬣狗轟炸機、地精機",
+                    "【家園一號 千年鷹】亞克巴上將。首發：漢索羅千年鷹、大反抗Y翼、卡司特"
+                ],
+                off: [
+                    "【惡意號（低成本拆遷）】利用禿鷹無限分裂和重啟機制，輕鬆單拆執行者或談判者。"
+                ]
+            },
+            mid3: {
+                title: "中圈三區（中路前段地面）",
+                def: [
+                    "【GL 賈巴赫特集團】搭布什 (萊婭)、飛艇護衛、恩博、庫爾桑坦",
+                    "【海盜王本度混亂隊】搭韋恩、西爾沃隊長、布魯托斯、SM-33 (多 Omi 控制)",
+                    "【達斯·馬爾格斯西斯帝國】搭雷文、墮落仙、馬拉克、掠奪者 (領袖 Omi 毒瘤)",
+                    "【雷瓦審判官三妹隊】三妹、大審判官、五哥、七妹、九妹",
+                    "【黑兵莫夫·吉德恩殘黨】搭死亡兵隊長、沙漠兵指揮官、偵察兵、黑暗兵 (Omi)"
+                ],
+                off: [
+                    "【CLS 反抗軍隊】擁有頂級控場鏈，能以極致滿血 Banner 推平阿芙拉、吉德恩或艾登。"
+                ]
+            },
+            mid4: {
+                title: "中圈四區（中路後段地面）",
+                def: [
+                    "【崔雅西斯三巨頭】崔雅、賽恩、尼赫勒斯、薩瓦格 (Omi)、達斯·塔隆",
+                    "【阿芙拉博士惡棍隊】阿芙拉、BT-1、0-0-0、達斯·維達、庫爾桑坦",
+                    "// 其他常駐防守：佐利布利斯抵抗勢力、葛瑞維斯機器人、SEE+班恩合流牆"
+                ],
+                off: [
+                    "【進攻型崔雅三巨頭】回合外攻擊的毀滅者，專殺鳳凰小隊、吉德恩或蟲子大隊。"
+                ]
+            },
+            bot1: {
+                title: "下路一區（前線地面）",
+                def: [
+                    "【GL 萊婭·奧加納】地面防守特化核心，搭配德羅根與高 relic 坦克",
+                    "【GL 亞蘇卡·譚諾】前線鏡像硬骨頭，高爆發減益免疫",
+                    "【GL 勳爵維達帝國隊】勳爵維達、阿波、CX-2、克隆兵、皇家守衛",
+                    "【大母暗夜姊妹隊】與上路一區互相呼應，封鎖敵方的普通非 GL 進攻隊"
+                ],
+                off: [
+                    "【精確點殺戰略】此區強度極高，留存的班恩雙人組或 SEE 隊必須在此進行針對拆牆。"
+                ]
+            },
+            bot2: {
+                title: "下路二區（二線地面）",
+                def: [
+Use code with caution.
+"【GL JMK 肯諾比隊】指揮官亞蘇卡 (CAT)、將軍肯諾比、帕爾米、普通亞蘇卡",
+"【岡根人盾牆隊】利用護盾發生器強制卡關，專吃沒有大招的二線強攻隊",
+"【曼達洛人博-卡坦】博-卡坦 (Mandalor)、帕茲、盔甲匠、莎賓、精英戰士"
+],
+off: [
+"【SEE + 沃特】若對方此處擺放 JMK（肯諾比）或 LV，可利用 SEE 加高 relic 坦克解圍。"
+]
+},
+bot3: {
+title: "下路三區（三線地面）",
+def: [
+"【索吉將軍 501 軍團】將軍安納金、雷克斯上尉、艾柯、費夫斯、傑西",
+"【斯塔基勒力之平衡】瑪拉·翠德、斯塔基勒、舊共和絕地、帕爾帕庭、薩瓦格",
+"【海軍上將特倫奇隊】特倫奇 (Omi)、詹戈費特、努特岡雷、B1、麥格納衛隊",
+"【鳳凰小隊 (雷克斯版)】赫拉、雷克斯上尉 (Omi)、凱南、澤布、莎賓"
+],
+off: [
+"【威爾斯帝國突擊隊】利用擊殺瘋狂拉條拉車的永動機制，無傷推平鳳凰、蟲子或塔斯肯。"
+]
+},
+bot4: {
+title: "下路四區（後方大本營）",
+def: [
+"【莫夫·吉德恩督軍隊】莫夫吉德恩、黑暗兵、死亡兵、風暴兵、岸防兵",
+"【艾登·韋爾西奧特種部隊】艾登 (Omi)、岩石兵、偵察兵、magma兵、海岸兵",
+"【賞金獵人高爆發防守】芬克尚斯、曼達洛人、詹戈費特、鮑斯克、奧拉辛"
+],
+off: [
+"【雷克斯鳳凰隊】利用群體解控、反擊以及極高的動條優勢，安全清理後方的壞批次或賞金獵人。"
+]
+}
+};
+let selectedZoneId = null;
+// 初始化繪製
+function drawMap() {
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+// 1. 繪製區塊連接導引線
+ctx.strokeStyle = '#1e293b';
+ctx.lineWidth = 2;
+// 上路橫線
+ctx.beginPath(); ctx.moveTo(120, 85); ctx.lineTo(630, 85); ctx.stroke();
+// 下路橫線
+ctx.beginPath(); ctx.moveTo(120, 335); ctx.lineTo(630, 335); ctx.stroke();
+// 中路斜向交匯連線
+ctx.beginPath();
+ctx.moveTo(290, 85); ctx.lineTo(290, 175); // 上二 -> 中三
+ctx.moveTo(290, 335); ctx.lineTo(290, 245); // 下二 -> 中三
+ctx.moveTo(460, 175); ctx.lineTo(630, 85); // 中四 -> 上四
+ctx.moveTo(460, 245); ctx.lineTo(630, 335); // 中四 -> 下四
+ctx.stroke();
+// 2. 繪製各戰區卡片
+zones.forEach(zone => {
+const isSelected = zone.id === selectedZoneId;
+// 外框底色
+ctx.fillStyle = isSelected ? '#161f30' : '#111726';
+ctx.lineWidth = isSelected ? 2 : 1;
+ctx.strokeStyle = isSelected ? '#00d2ff' : '#2d3748';
+// 畫圓角矩形
+ctx.beginPath();
+ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 6);
+ctx.fill();
+ctx.stroke();
+// 側邊屬性燈條（地面為橘，空戰艦隊為藍）
+ctx.fillStyle = zone.type === 'fleet' ? '#2563eb' : '#d97706';
+ctx.fillRect(zone.x, zone.y, 4, zone.h);
+// 文字：區域名稱
+ctx.fillStyle = isSelected ? '#ffffff' : '#e2e8f0';
+ctx.font = 'bold 14px sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText(zone.name, zone.x + zone.w / 2, zone.y + 30);
+// 文字：標籤（型態說明）
+ctx.fillStyle = '#64748b';
+ctx.font = '11px sans-serif';
+ctx.fillText(zone.tag, zone.x + zone.w / 2, zone.y + 52);
+});
+}
+// 點擊事件監聽
+canvas.addEventListener('click', function(e) {
+const rect = canvas.getBoundingClientRect();
+const mouseX = e.clientX - rect.left;
+const mouseY = e.clientY - rect.top;
+// 檢查點到了哪一個區塊
+let clickedZone = null;
+zones.forEach(zone => {
+if (mouseX >= zone.x && mouseX <= zone.x + zone.w &&
+mouseY >= zone.y && mouseY <= zone.y + zone.h) {
+clickedZone = zone;
+}
+});
+if (clickedZone) {
+selectedZoneId = clickedZone.id;
+drawMap(); // 重繪高亮
+updatePanel(clickedZone.id); // 更新右側面板
+}
+});
+// 動態渲染右側細節面版
+function updatePanel(zoneId) {
+const data = strategyData[zoneId];
+if (!data) return;
+document.getElementById('placeholder').style.display = 'none';
+document.getElementById('panelContent').style.display = 'flex';
+document.getElementById('panelTitle').innerText = data.title;
+// 渲染防守隊伍
+const defContainer = document.getElementById('defContainer');
+defContainer.innerHTML = '';
+data.def.forEach(item => {
+const div = document.createElement('div');
+div.className = 'list-item';
+div.innerText = item;
+defContainer.appendChild(div);
+});
+// 渲染進攻隊伍
+const offContainer = document.getElementById('offContainer');
+offContainer.innerHTML = '';
+data.off.forEach(item => {
+const div = document.createElement('div');
+div.className = 'list-item';
+div.innerText = item;
+offContainer.appendChild(div);
+});
+}
+// 首次初始化地圖
+drawMap();
+
+
+
+<FollowUp>
+這個 **Canvas 架構**已經封裝完成。如果您的公會未來想擴充**自訂功能**（例如：點擊區塊可以直接打勾標記「此區已全通」，或者是直接輸入成員的名字分配防守路徑），可以告訴我，我來為您加入對應的 Canvas 邏輯代碼！
+</FollowUp>
